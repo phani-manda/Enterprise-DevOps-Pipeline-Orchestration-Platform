@@ -13,7 +13,7 @@ import java.util.UUID;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class Repository {
+public class GitRepository {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

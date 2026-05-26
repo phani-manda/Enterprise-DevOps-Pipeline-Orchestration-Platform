@@ -22,7 +22,7 @@ public class PipelineService {
 
     private final PipelineRepository pipelineRepository;
     private final BuildStageRepository buildStageRepository;
-    private final RepositoryRepository repositoryRepository;
+    private final GitRepositoryRepository gitRepositoryRepository;
     private final UserRepository userRepository;
 
     @Transactional
@@ -30,7 +30,7 @@ public class PipelineService {
         var user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        var repo = repositoryRepository.findById(request.getRepositoryId())
+        var repo = gitRepositoryRepository.findById(request.getRepositoryId())
                 .orElseThrow(() -> new ResourceNotFoundException("Repository", request.getRepositoryId()));
 
         Pipeline pipeline = Pipeline.builder()
@@ -45,25 +45,15 @@ public class PipelineService {
                 .createdBy(user)
                 .build();
 
-        pipeline = pipelineRepository.save(pipeline);
+        Pipeline savedPipeline = pipelineRepository.save(pipeline);
 
-        if (request.getStages() != null && !request.getStages().isEmpty()) {
-            List<BuildStage> stages = request.getStages().stream()
-                    .map(s -> BuildStage.builder()
-                            .pipeline(pipeline)
-                            .name(s.getName())
-                            .stageOrder(s.getStageOrder())
-                            .type(s.getType() != null ? BuildStage.StageType.valueOf(s.getType()) : BuildStage.StageType.BUILD)
-                            .commands(s.getCommands() != null ? s.getCommands() : "[]")
-                            .timeoutSeconds(s.getTimeoutSeconds() != null ? s.getTimeoutSeconds() : 600)
-                            .retryCount(s.getRetryCount() != null ? s.getRetryCount() : 0)
-                            .build())
-                    .collect(Collectors.toList());
-            buildStageRepository.saveAll(stages);
+        var savedStages = buildStages(request, savedPipeline);
+        if (!savedStages.isEmpty()) {
+            buildStageRepository.saveAll(savedStages);
         }
 
-        log.info("Pipeline created: {} by user {}", pipeline.getName(), user.getUsername());
-        return mapToResponse(pipeline);
+        log.info("Pipeline created: {} by user {}", savedPipeline.getName(), user.getUsername());
+        return mapToResponse(savedPipeline);
     }
 
     @Transactional(readOnly = true)
@@ -108,23 +98,13 @@ public class PipelineService {
 
         if (request.getStages() != null && !request.getStages().isEmpty()) {
             buildStageRepository.deleteByPipelineId(pipeline.getId());
-            List<BuildStage> stages = request.getStages().stream()
-                    .map(s -> BuildStage.builder()
-                            .pipeline(pipeline)
-                            .name(s.getName())
-                            .stageOrder(s.getStageOrder())
-                            .type(s.getType() != null ? BuildStage.StageType.valueOf(s.getType()) : BuildStage.StageType.BUILD)
-                            .commands(s.getCommands() != null ? s.getCommands() : "[]")
-                            .timeoutSeconds(s.getTimeoutSeconds() != null ? s.getTimeoutSeconds() : 600)
-                            .retryCount(s.getRetryCount() != null ? s.getRetryCount() : 0)
-                            .build())
-                    .collect(Collectors.toList());
-            buildStageRepository.saveAll(stages);
+            List<BuildStage> newStages = buildStages(request, pipeline);
+            buildStageRepository.saveAll(newStages);
         }
 
-        pipeline = pipelineRepository.save(pipeline);
-        log.info("Pipeline updated: {}", pipeline.getName());
-        return mapToResponse(pipeline);
+        Pipeline savedPipeline = pipelineRepository.save(pipeline);
+        log.info("Pipeline updated: {}", savedPipeline.getName());
+        return mapToResponse(savedPipeline);
     }
 
     @Transactional
@@ -142,6 +122,25 @@ public class PipelineService {
                 .orElseThrow(() -> new ResourceNotFoundException("Pipeline", id));
         pipelineRepository.delete(pipeline);
         log.info("Pipeline deleted: {}", pipeline.getName());
+    }
+
+    private List<BuildStage> buildStages(PipelineRequest request, Pipeline pipeline) {
+        if (request.getStages() == null || request.getStages().isEmpty()) {
+            return List.of();
+        }
+        List<BuildStage> stages = new ArrayList<>();
+        for (var s : request.getStages()) {
+            stages.add(BuildStage.builder()
+                    .pipeline(pipeline)
+                    .name(s.getName())
+                    .stageOrder(s.getStageOrder())
+                    .type(s.getType() != null ? BuildStage.StageType.valueOf(s.getType()) : BuildStage.StageType.BUILD)
+                    .commands(s.getCommands() != null ? s.getCommands() : "[]")
+                    .timeoutSeconds(s.getTimeoutSeconds() != null ? s.getTimeoutSeconds() : 600)
+                    .retryCount(s.getRetryCount() != null ? s.getRetryCount() : 0)
+                    .build());
+        }
+        return stages;
     }
 
     private PipelineResponse mapToResponse(Pipeline pipeline) {

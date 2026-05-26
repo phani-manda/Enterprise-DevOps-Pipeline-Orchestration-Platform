@@ -27,7 +27,7 @@ public class Pipeline {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "repository_id", nullable = false)
-    private Repository repository;
+    private GitRepository repository;
 
     @Builder.Default
     @Column(name = "pipeline_file", nullable = false, length = 100)

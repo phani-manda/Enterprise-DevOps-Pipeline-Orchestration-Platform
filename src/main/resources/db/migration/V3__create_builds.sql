@@ -45,7 +45,7 @@ CREATE TABLE audit_logs (
     resource_type VARCHAR(50) NOT NULL,
     resource_id UUID,
     details JSONB,
-    ip_address INET,
+    ip_address VARCHAR(45),
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
